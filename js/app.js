@@ -1,6 +1,6 @@
-// 1) COLE AQUI os dados do seu projeto Supabase
-const SUPABASE_URL = '';
-const SUPABASE_KEY = ''; // chave anon/publishable. NUNCA a service_role
+// 1) Dados do projeto Supabase "Buckets"
+const SUPABASE_URL = 'https://drrfzwrqnilqghxusjkk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_h3xc1MAxZot6V-8MvUVjUQ_3tQuc-_N'; // chave publishable (pública). NUNCA a service_role
 // 2) Arte das cartas (depois): ex. ouro: 'img/ouro.png'
 const ARTES = { novato:'', bronze:'', prata:'', ouro:'', diamante:'', lenda:'' };
 
@@ -92,6 +92,12 @@ async function admin(){
     f.onsubmit = async e => { e.preventDefault(); const {error}=await sb.auth.signInWithPassword({email:f.email.value,password:f.senha.value}); error?alert(error.message):rota(); };
     return;
   }
+  const {data:isAdmin} = await sb.rpc('is_admin');
+  if (!isAdmin) {
+    app.innerHTML = `<h2>Conta ainda não é admin</h2><p>Você entrou, mas falta liberar seu acesso no Supabase: SQL Editor &gt; rode <b>insert into admins select id from auth.users where email = '${esc(session.user.email)}';</b> e volte aqui.</p><button id="sair">Sair</button>`;
+    document.getElementById('sair').onclick = async()=>{ await sb.auth.signOut(); rota(); };
+    return;
+  }
   const jogadores = ok(await sb.from('jogadores').select('*').order('nome'));
   const jogos = ok(await sb.from('jogos').select('*').order('criado_em',{ascending:false}));
   app.innerHTML = `<h2>Elenco</h2><form id="fj" class="bloco linha"><input type="hidden" name="jid">
@@ -126,7 +132,7 @@ async function admin(){
   };
   const tentar = async fn => { try { await fn(); await admin(); } catch(e) { alert(e.message); } };
   fj.onsubmit = e => { e.preventDefault(); fj.querySelector('button').disabled = true; tentar(async()=>{
-    const dados = {nome:fj.nome.value.trim(), posicao:fj.posicao.value}, arq = fj.foto.files[0];
+    const dados = {nome:fj.nome.value.trim(), posicao:fj.posicao.value}, arq = gerada || fj.foto.files[0];
     if (arq) { const caminho = crypto.randomUUID()+'.'+arq.name.split('.').pop();
       ok(await sb.storage.from('fotos').upload(caminho,arq)); dados.foto_url = sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl; }
     ok(await (fj.jid.value ? sb.from('jogadores').update(dados).eq('id',fj.jid.value) : sb.from('jogadores').insert(dados)));
@@ -143,7 +149,7 @@ async function admin(){
 async function rota(){
   const h = location.hash.slice(1);
   try {
-    if (!sb && h) app.innerHTML = '<h2>Configure o Supabase no index.html</h2>';
+    if (!sb && h) app.innerHTML = '<h2>Configure o Supabase no js/app.js</h2>';
     else if (h==='admin') await admin();
     else if (h.startsWith('votar-')) await votar(h.slice(6));
     else await hall();
